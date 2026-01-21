@@ -72,15 +72,23 @@ class DiarizationPipeline:
             )
             embeddings = None
 
+        diarization_annotation = diarization
+        if hasattr(diarization, "speaker_diarization"):
+            diarization_annotation = diarization.speaker_diarization
+            if embeddings is None and getattr(diarization, "speaker_embeddings", None) is not None:
+                embeddings = diarization.speaker_embeddings
+
         diarize_df = pd.DataFrame(
-            diarization.itertracks(yield_label=True), columns=["segment", "label", "speaker"]
+            diarization_annotation.itertracks(yield_label=True),
+            columns=["segment", "label", "speaker"],
         )
         diarize_df["start"] = diarize_df["segment"].apply(lambda x: x.start)
         diarize_df["end"] = diarize_df["segment"].apply(lambda x: x.end)
 
         if return_embeddings and embeddings is not None:
             speaker_embeddings = {
-                speaker: embeddings[s].tolist() for s, speaker in enumerate(diarization.labels())
+                speaker: embeddings[s].tolist()
+                for s, speaker in enumerate(diarization_annotation.labels())
             }
             return diarize_df, speaker_embeddings
 
