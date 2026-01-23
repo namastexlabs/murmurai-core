@@ -3,6 +3,7 @@ from typing import Optional, Union
 import numpy as np
 import pandas as pd
 import torch
+from huggingface_hub.utils import HfHubHTTPError, RepositoryNotFoundError
 from pyannote.audio import Pipeline
 
 from murmurai.audio import SAMPLE_RATE, load_audio
@@ -10,6 +11,43 @@ from murmurai.log_utils import get_logger
 from murmurai.schema import AlignedTranscriptionResult, TranscriptionResult
 
 logger = get_logger(__name__)
+
+# Model URLs for helpful error messages
+MODEL_URLS = {
+    "pyannote/speaker-diarization-3.1": "https://huggingface.co/pyannote/speaker-diarization-3.1",
+    "pyannote/segmentation-3.0": "https://huggingface.co/pyannote/segmentation-3.0",
+    "pyannote/speaker-diarization-community-1": "https://huggingface.co/pyannote/speaker-diarization-community-1",
+}
+HF_TOKEN_URL = "https://huggingface.co/settings/tokens"
+
+
+class DiarizationAuthError(Exception):
+    """Raised when there's an authentication error loading diarization models."""
+
+    pass
+
+
+def _get_auth_error_message(model_name: str, status_code: int) -> str:
+    """Generate a user-friendly error message for HuggingFace auth errors."""
+    model_url = MODEL_URLS.get(model_name, f"https://huggingface.co/{model_name}")
+
+    if status_code == 401:
+        return (
+            f"Invalid or missing HuggingFace token.\n"
+            f"Please provide a valid token via --hf_token or HF_TOKEN env var.\n"
+            f"Create a token at: {HF_TOKEN_URL}"
+        )
+    elif status_code == 403:
+        extra_models = ""
+        if model_name == "pyannote/speaker-diarization-3.1":
+            extra_models = f"\n  - {MODEL_URLS['pyannote/segmentation-3.0']} (required dependency)"
+        return (
+            f"Access denied to model '{model_name}'.\n"
+            f"You need to accept the license agreement(s) at:\n"
+            f"  - {model_url}{extra_models}"
+        )
+    else:
+        return f"Failed to load model '{model_name}'.\nModel URL: {model_url}\nToken URL: {HF_TOKEN_URL}"
 
 
 class DiarizationPipeline:
@@ -21,11 +59,19 @@ class DiarizationPipeline:
     ):
         if isinstance(device, str):
             device = torch.device(device)
-        model_config = model_name or "pyannote/speaker-diarization-3.1"
+        model_config = model_name or "pyannote/speaker-diarization-community-1"
         logger.info(f"Loading diarization model: {model_config}")
-        self.model = Pipeline.from_pretrained(model_config, use_auth_token=use_auth_token).to(
-            device
-        )
+        try:
+            self.model = Pipeline.from_pretrained(model_config, use_auth_token=use_auth_token).to(
+                device
+            )
+        except (HfHubHTTPError, RepositoryNotFoundError) as e:
+            status_code = getattr(getattr(e, "response", None), "status_code", None)
+            if status_code in (401, 403):
+                error_msg = _get_auth_error_message(model_config, status_code)
+                logger.error(error_msg)
+                raise DiarizationAuthError(error_msg) from e
+            raise
 
     def __call__(
         self,
@@ -72,15 +118,23 @@ class DiarizationPipeline:
             )
             embeddings = None
 
+        diarization_annotation = diarization
+        if hasattr(diarization, "speaker_diarization"):
+            diarization_annotation = diarization.speaker_diarization
+            if embeddings is None and getattr(diarization, "speaker_embeddings", None) is not None:
+                embeddings = diarization.speaker_embeddings
+
         diarize_df = pd.DataFrame(
-            diarization.itertracks(yield_label=True), columns=["segment", "label", "speaker"]
+            diarization_annotation.itertracks(yield_label=True),
+            columns=["segment", "label", "speaker"],
         )
         diarize_df["start"] = diarize_df["segment"].apply(lambda x: x.start)
         diarize_df["end"] = diarize_df["segment"].apply(lambda x: x.end)
 
         if return_embeddings and embeddings is not None:
             speaker_embeddings = {
-                speaker: embeddings[s].tolist() for s, speaker in enumerate(diarization.labels())
+                speaker: embeddings[s].tolist()
+                for s, speaker in enumerate(diarization_annotation.labels())
             }
             return diarize_df, speaker_embeddings
 

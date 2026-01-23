@@ -61,3 +61,12 @@ def get_logger(*args, **kwargs):
     """
     logging_module = _lazy_import("log_utils")
     return logging_module.get_logger(*args, **kwargs)
+
+
+def __getattr__(name):
+    """Lazy import for DiarizationAuthError to avoid loading heavy dependencies."""
+    if name == "DiarizationAuthError":
+        from murmurai.diarize import DiarizationAuthError
+
+        return DiarizationAuthError
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
