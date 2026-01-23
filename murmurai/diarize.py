@@ -62,9 +62,9 @@ class DiarizationPipeline:
         model_config = model_name or "pyannote/speaker-diarization-community-1"
         logger.info(f"Loading diarization model: {model_config}")
         try:
-            self.model = Pipeline.from_pretrained(
-                model_config, use_auth_token=use_auth_token
-            ).to(device)
+            self.model = Pipeline.from_pretrained(model_config, use_auth_token=use_auth_token).to(
+                device
+            )
         except (HfHubHTTPError, RepositoryNotFoundError) as e:
             status_code = getattr(getattr(e, "response", None), "status_code", None)
             if status_code in (401, 403):
