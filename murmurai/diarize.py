@@ -39,7 +39,7 @@ def _get_auth_error_message(model_name: str, status_code: int) -> str:
         )
     elif status_code == 403:
         extra_models = ""
-        if "speaker-diarization-3.1" in model_name:
+        if model_name == "pyannote/speaker-diarization-3.1":
             extra_models = f"\n  - {MODEL_URLS['pyannote/segmentation-3.0']} (required dependency)"
         return (
             f"Access denied to model '{model_name}'.\n"

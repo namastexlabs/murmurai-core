@@ -37,17 +37,6 @@ def assign_word_speakers(*args, **kwargs):
     return diarize.assign_word_speakers(*args, **kwargs)
 
 
-class DiarizationAuthError(Exception):
-    """Raised when there's an authentication error loading diarization models.
-
-    This is a re-export of murmurai.diarize.DiarizationAuthError for convenience.
-    """
-
-    def __new__(cls, *args, **kwargs):
-        diarize = _lazy_import("diarize")
-        return diarize.DiarizationAuthError(*args, **kwargs)
-
-
 def setup_logging(*args, **kwargs):
     """
     Configure logging for MurmurAI.
@@ -72,3 +61,12 @@ def get_logger(*args, **kwargs):
     """
     logging_module = _lazy_import("log_utils")
     return logging_module.get_logger(*args, **kwargs)
+
+
+def __getattr__(name):
+    """Lazy import for DiarizationAuthError to avoid loading heavy dependencies."""
+    if name == "DiarizationAuthError":
+        from murmurai.diarize import DiarizationAuthError
+
+        return DiarizationAuthError
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
