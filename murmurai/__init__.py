@@ -37,6 +37,17 @@ def assign_word_speakers(*args, **kwargs):
     return diarize.assign_word_speakers(*args, **kwargs)
 
 
+class DiarizationAuthError(Exception):
+    """Raised when there's an authentication error loading diarization models.
+
+    This is a re-export of murmurai.diarize.DiarizationAuthError for convenience.
+    """
+
+    def __new__(cls, *args, **kwargs):
+        diarize = _lazy_import("diarize")
+        return diarize.DiarizationAuthError(*args, **kwargs)
+
+
 def setup_logging(*args, **kwargs):
     """
     Configure logging for MurmurAI.
